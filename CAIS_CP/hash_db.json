@@ -1,0 +1,11 @@
+{
+  "frame.png": {
+    "enc_hash": "wkNnzqITp0JUL+M2OSFw5ck9/AhUapivGnMS7L5lfQoXiv56jAZ/ou9Essnu+MwH1I13TmhM4lsbi/9C+jpgwJR3hAgzYQeONZhD5LdDATqZWoR/KM5VeZiSHT2PnR6d",
+    "signature": "Ljv1miBLfVuWIHdttP1njTidO2fnsnyuNfeFdO5Vfgc/Y2Y9bXRyuRardSgIfBufHX8KQHHCHkMW81Np0rPTgMQpip0PI/t5Zi4w6hllslouCE0avX0UBLU4Me3xwqq7NN2+wIq2aL5RJ3f5VMrTi1qoFNVJU+tgYoIyk7yZtGKNqx0nYwG1JgeGGg2QPlCGFe1s6BD60Ws/ZlXHvPuvu348yMa4PM5Cyc15QrWxRotIDBJnzcTEmzCHpVi7beG3fPxh7gPpxIclfRgCZVQIuWYNUOAaIw8FGHzIiJNzUnFpu0kH/jxQU9DosQyb+cJKWWED4vtcdLmbVCviZ5dhOA==",
+    "wm_secret": "WM-FRAME-BF40B85A0B26DC1C",
+    "orig_hash": "e40bea3101bc0b4a8676e21ebb4eca04e70fb35db184becb74dbdf67fa139604",
+    "orig_file": "orig_frame.png",
+    "wm_file": "wm_frame.png",
+    "registered": "2026-04-18T14:05:21.960703"
+  }
+}

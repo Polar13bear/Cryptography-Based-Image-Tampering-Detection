@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ImageGuard — Tamper Detection System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,300&display=swap" rel="stylesheet">
+<style>
+/* ── Reset & tokens ─────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --ink:#0a0c10;
+  --ink2:#0e1117;
+  --surface:#13171f;
+  --surface2:#181d27;
+  --card:#1c2130;
+  --card2:#20263a;
+  --rim:#ffffff0f;
+  --rim2:#ffffff18;
+  --rim3:#ffffff22;
+  --cyan:#00e5cc;
+  --cyan2:#00bfac;
+  --blue:#3b82f6;
+  --purple:#8b5cf6;
+  --green:#22d3a5;
+  --red:#f43f5e;
+  --amber:#f59e0b;
+  --txt:#e2e8f0;
+  --txt2:#94a3b8;
+  --txt3:#64748b;
+  --mono:'Space Mono',monospace;
+  --sans:'DM Sans',sans-serif;
+  --r:10px;
+  --r2:16px;
+}
+html{scroll-behavior:smooth}
+body{
+  background:var(--ink);
+  color:var(--txt);
+  font-family:var(--sans);
+  font-size:14px;
+  line-height:1.6;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* ── Noise texture overlay ───────────────────────────────────── */
+body::before{
+  content:'';
+  position:fixed;
+  inset:0;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events:none;
+  z-index:0;
+}
+
+/* ── Glowing grid background ────────────────────────────────── */
+body::after{
+  content:'';
+  position:fixed;
+  inset:0;
+  background-image:
+    linear-gradient(var(--rim) 1px,transparent 1px),
+    linear-gradient(90deg,var(--rim) 1px,transparent 1px);
+  background-size:48px 48px;
+  pointer-events:none;
+  z-index:0;
+  mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,black 40%,transparent 100%);
+}
+
+/* ── Header ─────────────────────────────────────────────────── */
+header{
+  position:relative;
+  z-index:10;
+  border-bottom:1px solid var(--rim2);
+  background:linear-gradient(180deg,#0d111a 0%,transparent 100%);
+  padding:0 32px;
+  display:flex;
+  align-items:center;
+  gap:20px;
+  height:64px;
+}
+.logo{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.logo-icon{
+  width:32px;height:32px;
+  background:linear-gradient(135deg,var(--cyan),var(--blue));
+  border-radius:8px;
+  display:grid;place-items:center;
+  font-size:16px;
+  flex-shrink:0;
+  box-shadow:0 0 20px #00e5cc33;
+}
+.logo-text{
+  font-family:var(--mono);
+  font-size:15px;
+  font-weight:700;
+  letter-spacing:.04em;
+  background:linear-gradient(90deg,var(--cyan),var(--blue));
+  background-clip: text; -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.logo-sub{
+  font-size:11px;
+  color:var(--txt3);
+  font-family:var(--mono);
+  margin-left:2px;
+}
+.header-tags{
+  display:flex;gap:6px;margin-left:auto;
+}
+.tag{
+  font-family:var(--mono);
+  font-size:10px;
+  padding:3px 9px;
+  border-radius:4px;
+  border:1px solid var(--rim3);
+  color:var(--txt3);
+  letter-spacing:.06em;
+}
+.tag.live{border-color:#22d3a533;color:var(--green);}
+.tag.live::before{content:'● ';animation:blink 1.4s infinite;}
+@keyframes blink{50%{opacity:0}}
+
+/* ── Tabs ───────────────────────────────────────────────────── */
+nav{
+  position:sticky;top:0;z-index:9;
+  display:flex;gap:0;
+  border-bottom:1px solid var(--rim2);
+  background:#0a0c10f0;
+  backdrop-filter:blur(12px);
+  padding:0 32px;
+  overflow-x:auto;
+}
+nav::-webkit-scrollbar{display:none}
+.nav-btn{
+  position:relative;
+  font-family:var(--mono);
+  font-size:11px;
+  letter-spacing:.08em;
+  color:var(--txt3);
+  background:none;border:none;
+  padding:14px 20px;
+  cursor:pointer;
+  transition:color .2s;
+  white-space:nowrap;
+  display:flex;align-items:center;gap:8px;
+}
+.nav-btn:hover{color:var(--txt)}
+.nav-btn.active{color:var(--cyan)}
+.nav-btn.active::after{
+  content:'';
+  position:absolute;bottom:0;left:0;right:0;
+  height:2px;
+  background:linear-gradient(90deg,var(--cyan),var(--blue));
+}
+.nav-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:currentColor;opacity:.5;
+}
+.nav-btn.active .nav-dot{opacity:1;background:var(--cyan);box-shadow:0 0 6px var(--cyan);}
+
+/* ── Layout ──────────────────────────────────────────────────── */
+main{
+  position:relative;z-index:1;
+  max-width:1280px;margin:0 auto;
+  padding:28px 24px 60px;
+}
+.tab-panel{display:none;animation:fadeUp .3s ease}
+.tab-panel.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:800px){.cols{grid-template-columns:1fr}}
+
+/* ── Cards ───────────────────────────────────────────────────── */
+.card{
+  background:var(--card);
+  border:1px solid var(--rim2);
+  border-radius:var(--r2);
+  padding:24px;
+  position:relative;
+  overflow:hidden;
+}
+.card::before{
+  content:'';position:absolute;
+  top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,var(--rim3),transparent);
+}
+.card-head{
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:20px;
+  padding-bottom:16px;
+  border-bottom:1px solid var(--rim);
+}
+.card-icon{
+  width:28px;height:28px;
+  display:grid;place-items:center;
+  background:var(--surface2);
+  border:1px solid var(--rim2);
+  border-radius:7px;
+  font-size:13px;
+}
+.card-title{
+  font-family:var(--mono);
+  font-size:11px;
+  letter-spacing:.1em;
+  color:var(--txt2);
+  font-weight:700;
+}
+.card-actions{margin-left:auto;display:flex;gap:8px;}
+
+/* ── Metrics bar ─────────────────────────────────────────────── */
+.metrics{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:12px;margin-bottom:24px;
+}
+@media(max-width:700px){.metrics{grid-template-columns:repeat(2,1fr)}}
+.metric{
+  background:var(--card);
+  border:1px solid var(--rim2);
+  border-radius:var(--r);
+  padding:16px 20px;
+  position:relative;overflow:hidden;
+}
+.metric::after{
+  content:'';position:absolute;
+  bottom:0;left:0;right:0;height:2px;
+}
+.metric.m-cyan::after{background:linear-gradient(90deg,var(--cyan),transparent)}
+.metric.m-blue::after{background:linear-gradient(90deg,var(--blue),transparent)}
+.metric.m-green::after{background:linear-gradient(90deg,var(--green),transparent)}
+.metric.m-purple::after{background:linear-gradient(90deg,var(--purple),transparent)}
+.metric-val{
+  font-family:var(--mono);
+  font-size:28px;font-weight:700;
+  line-height:1;margin-bottom:6px;
+}
+.m-cyan .metric-val{color:var(--cyan)}
+.m-blue .metric-val{color:var(--blue)}
+.m-green .metric-val{color:var(--green)}
+.m-purple .metric-val{color:var(--purple)}
+.metric-lbl{font-size:11px;color:var(--txt3);letter-spacing:.05em}
+
+/* ── Drop zone ───────────────────────────────────────────────── */
+.drop{
+  border:1.5px dashed var(--rim3);
+  border-radius:var(--r);
+  padding:32px 20px;
+  text-align:center;
+  cursor:pointer;
+  transition:all .2s;
+  position:relative;
+  background:var(--surface);
+}
+.drop:hover,.drop.over{
+  border-color:var(--cyan);
+  background:#00e5cc08;
+  box-shadow:0 0 0 1px #00e5cc22 inset;
+}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop-icon{font-size:2rem;margin-bottom:8px}
+.drop p{color:var(--txt3);font-size:13px}
+.drop small{font-size:11px;color:var(--txt3);margin-top:4px;display:block;font-family:var(--mono)}
+.preview{margin-top:14px;display:none}
+.preview img{width:100%;max-height:180px;object-fit:contain;border-radius:8px;border:1px solid var(--rim2)}
+.preview-name{font-family:var(--mono);font-size:11px;color:var(--txt3);margin-top:6px;text-align:center}
+
+/* ── Button ──────────────────────────────────────────────────── */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:11px 20px;
+  border-radius:8px;border:none;
+  font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.06em;
+  cursor:pointer;transition:all .15s;
+  width:100%;margin-top:14px;
+}
+.btn-primary{
+  background:linear-gradient(135deg,var(--cyan),var(--blue));
+  color:var(--ink);
+  box-shadow:0 0 20px #00e5cc22;
+}
+.btn-primary:hover:not(:disabled){
+  box-shadow:0 0 28px #00e5cc44;
+  transform:translateY(-1px);
+}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.btn-ghost{
+  background:transparent;
+  border:1px solid var(--rim3);
+  color:var(--txt2);
+  width:auto;padding:6px 14px;
+  font-size:11px;margin-top:0;
+}
+.btn-ghost:hover{border-color:var(--rim3);color:var(--txt);background:var(--surface2)}
+.spin{
+  width:14px;height:14px;
+  border:2px solid rgba(10,12,16,.4);
+  border-top-color:var(--ink);
+  border-radius:50%;
+  animation:spin .6s linear infinite;
+  display:none;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Pipeline ────────────────────────────────────────────────── */
+.pipeline{display:flex;flex-direction:column;gap:0}
+.phase-badge{
+  font-family:var(--mono);font-size:9px;letter-spacing:.12em;
+  padding:3px 10px;border-radius:4px;
+  display:inline-block;margin-bottom:10px;font-weight:700;
+}
+.phase-reg{background:#3b82f611;color:var(--blue);border:1px solid #3b82f622}
+.phase-ver{background:#8b5cf611;color:var(--purple);border:1px solid #8b5cf622}
+.step{
+  display:flex;align-items:flex-start;gap:12px;
+  padding:10px 0;
+  border-bottom:1px solid var(--rim);
+  position:relative;
+}
+.step:last-child{border-bottom:none}
+.step-num{
+  width:26px;height:26px;min-width:26px;
+  border-radius:6px;
+  display:grid;place-items:center;
+  font-family:var(--mono);font-size:11px;font-weight:700;
+  background:var(--surface2);
+  border:1px solid var(--rim2);
+  color:var(--txt3);
+  transition:all .3s;
+}
+.step-num.ok{background:#22d3a511;border-color:#22d3a533;color:var(--green)}
+.step-num.fail{background:#f43f5e11;border-color:#f43f5e33;color:var(--red)}
+.step-num.run{background:#f59e0b11;border-color:#f59e0b33;color:var(--amber);animation:pulse .8s infinite}
+@keyframes pulse{50%{opacity:.5}}
+.step-body{flex:1;min-width:0}
+.step-title{font-size:12px;font-weight:600;color:var(--txt)}
+.step-desc{font-size:11px;color:var(--txt3);margin-top:2px;font-family:var(--mono);word-break:break-all}
+
+/* ── Result banner ───────────────────────────────────────────── */
+.result{margin-top:16px;border-radius:var(--r);padding:16px;display:none}
+.result.authentic{background:#22d3a50a;border:1px solid #22d3a522}
+.result.tampered{background:#f43f5e0a;border:1px solid #f43f5e22}
+.result.unregistered{background:#f59e0b0a;border:1px solid #f59e0b22}
+.result.registered{background:#3b82f60a;border:1px solid #3b82f622}
+.result-status{
+  font-family:var(--mono);font-size:13px;font-weight:700;
+  display:flex;align-items:center;gap:8px;margin-bottom:10px;
+}
+.mono-box{
+  background:var(--ink2);
+  border:1px solid var(--rim2);
+  border-radius:6px;
+  padding:8px 12px;
+  font-family:var(--mono);font-size:11px;
+  word-break:break-all;
+  margin-top:8px;
+  color:var(--cyan);
+  line-height:1.8;
+}
+.mono-box.red{color:var(--red)}
+.mono-box.green{color:var(--green)}
+.mono-box.amber{color:var(--amber)}
+
+/* ── Notice box ──────────────────────────────────────────────── */
+.notice{
+  margin-top:12px;padding:12px 16px;
+  background:#f59e0b08;
+  border:1px solid #f59e0b22;
+  border-left:3px solid var(--amber);
+  border-radius:var(--r);
+  font-size:12px;
+  display:none;
+  line-height:1.7;
+}
+.notice strong{color:var(--amber)}
+.notice .dl-btn{
+  display:inline-flex;align-items:center;gap:6px;
+  margin-top:10px;
+  padding:7px 14px;
+  background:linear-gradient(135deg,var(--cyan),var(--blue));
+  color:var(--ink);
+  border-radius:6px;
+  font-family:var(--mono);font-size:11px;font-weight:700;
+  text-decoration:none;
+  letter-spacing:.04em;
+}
+
+/* ── WM output ───────────────────────────────────────────────── */
+.wm-box{margin-top:16px}
+.wm-ph{
+  height:120px;display:grid;place-items:center;
+  background:var(--surface);border-radius:var(--r);
+  border:1px solid var(--rim);
+  font-size:2rem;color:var(--txt3);
+}
+.wm-img{width:100%;border-radius:var(--r);border:1px solid var(--rim2);display:none}
+
+/* ── Diff canvas ─────────────────────────────────────────────── */
+.diff-ph{
+  height:100px;display:grid;place-items:center;
+  background:var(--surface);border-radius:var(--r);
+  border:1px solid var(--rim);font-size:2rem;color:var(--txt3);
+}
+.diff-wrap{display:none}
+.diff-wrap canvas{width:100%;border-radius:var(--r);border:2px solid var(--red)}
+.diff-lbl{font-family:var(--mono);font-size:11px;color:var(--red);margin-top:6px;text-align:center}
+
+/* ── Registry table ──────────────────────────────────────────── */
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+thead th{
+  text-align:left;padding:10px 14px;
+  font-family:var(--mono);font-size:10px;letter-spacing:.1em;
+  color:var(--txt3);font-weight:700;
+  border-bottom:1px solid var(--rim2);
+}
+tbody tr{border-bottom:1px solid var(--rim);transition:background .15s}
+tbody tr:hover{background:var(--surface2)}
+tbody td{padding:11px 14px;vertical-align:middle}
+.th-thumb{width:56px;height:38px;object-fit:cover;border-radius:6px;border:1px solid var(--rim2)}
+.mono-sm{font-family:var(--mono);font-size:10px;color:var(--cyan)}
+.del{background:none;border:none;color:var(--txt3);cursor:pointer;padding:4px 8px;border-radius:4px;transition:all .15s;font-size:13px}
+.del:hover{background:#f43f5e15;color:var(--red)}
+.empty{text-align:center;color:var(--txt3);padding:40px;font-family:var(--mono);font-size:12px}
+
+/* ── Blockchain blocks ───────────────────────────────────────── */
+.bc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+@media(max-width:700px){.bc-stats{grid-template-columns:repeat(2,1fr)}}
+.bc-stat{
+  background:var(--surface2);border:1px solid var(--rim2);
+  border-radius:var(--r);padding:14px;text-align:center;
+}
+.bc-stat-val{font-family:var(--mono);font-size:22px;font-weight:700;line-height:1;margin-bottom:4px}
+.bc-stat-lbl{font-size:10px;color:var(--txt3);letter-spacing:.06em}
+.bc-chain{display:flex;flex-direction:column;gap:10px}
+.block-card{
+  background:var(--surface2);
+  border:1px solid var(--rim2);
+  border-radius:var(--r);
+  padding:16px;
+  position:relative;
+  overflow:hidden;
+  transition:border-color .2s;
+}
+.block-card:hover{border-color:var(--rim3)}
+.block-card.genesis{border-left:3px solid var(--blue)}
+.block-card.data{border-left:3px solid var(--cyan)}
+.block-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.block-badge{
+  font-family:var(--mono);font-size:10px;font-weight:700;
+  padding:3px 10px;border-radius:4px;letter-spacing:.06em;
+}
+.block-badge.g{background:#3b82f611;color:var(--blue);border:1px solid #3b82f622}
+.block-badge.d{background:#00e5cc11;color:var(--cyan);border:1px solid #00e5cc22}
+.block-ts{font-size:11px;color:var(--txt3);font-family:var(--mono)}
+.block-file{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--txt2)}
+.block-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:600px){.block-grid{grid-template-columns:1fr}}
+.block-field-lbl{font-size:10px;color:var(--txt3);margin-bottom:3px;letter-spacing:.06em}
+.block-field-val{font-family:var(--mono);font-size:10px;word-break:break-all;line-height:1.5}
+.hash-val{color:var(--green)}
+.prev-val{color:var(--purple)}
+.enc-val{color:var(--cyan)}
+.proof-val{color:var(--amber)}
+
+/* ── About page ──────────────────────────────────────────────── */
+.about-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+@media(max-width:700px){.about-grid{grid-template-columns:1fr}}
+.about-card{
+  background:var(--surface2);border:1px solid var(--rim2);
+  border-radius:var(--r);padding:20px;
+}
+.about-card h3{
+  font-family:var(--mono);font-size:11px;letter-spacing:.1em;
+  color:var(--cyan);margin-bottom:10px;font-weight:700;
+}
+.about-card p{font-size:12px;color:var(--txt2);line-height:1.7}
+.fixes-list{margin-top:10px}
+.fix-item{
+  display:flex;gap:10px;padding:8px 0;
+  border-bottom:1px solid var(--rim);font-size:12px;
+}
+.fix-item:last-child{border-bottom:none}
+.fix-num{
+  font-family:var(--mono);font-size:10px;font-weight:700;
+  width:22px;min-width:22px;
+  height:22px;border-radius:5px;
+  display:grid;place-items:center;
+  background:#22d3a511;color:var(--green);border:1px solid #22d3a522;
+}
+.fix-body strong{font-size:12px;font-weight:600;display:block;margin-bottom:2px}
+.fix-body span{font-size:11px;color:var(--txt3)}
+
+/* ── Scrollbar ───────────────────────────────────────────────── */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--ink)}
+::-webkit-scrollbar-thumb{background:var(--rim3);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--rim3)}
+</style>
+</head>
+<body>
+
+<!-- ── Header ────────────────────────────────────────────────── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🔐</div>
+    <div>
+      <div class="logo-text">IMAGEGUARD</div>
+      <div class="logo-sub">Tamper Detection System</div>
+    </div>
+  </div>
+  <div class="header-tags">
+    <span class="tag live">LIVE</span>
+    <span class="tag">SHA-256</span>
+    <span class="tag">RSA-2048</span>
+    <span class="tag">AES-256</span>
+    <span class="tag">BLOCKCHAIN</span>
+  </div>
+</header>
+
+<!-- ── Nav ───────────────────────────────────────────────────── -->
+<nav>
+  <button class="nav-btn active" onclick="tab('register')"><span class="nav-dot"></span>REGISTER</button>
+  <button class="nav-btn" onclick="tab('verify')"><span class="nav-dot"></span>VERIFY</button>
+  <button class="nav-btn" onclick="tab('registry')"><span class="nav-dot"></span>REGISTRY</button>
+  <button class="nav-btn" onclick="tab('blockchain')"><span class="nav-dot"></span>BLOCKCHAIN</button>
+  <button class="nav-btn" onclick="tab('about')"><span class="nav-dot"></span>ABOUT</button>
+</nav>
+
+<main>
+
+<!-- ── Metrics ───────────────────────────────────────────────── -->
+<div class="metrics">
+  <div class="metric m-cyan">
+    <div class="metric-val" id="m-total">0</div>
+    <div class="metric-lbl">REGISTERED IMAGES</div>
+  </div>
+  <div class="metric m-blue">
+    <div class="metric-val" id="m-verif">0</div>
+    <div class="metric-lbl">VERIFICATIONS</div>
+  </div>
+  <div class="metric m-green">
+    <div class="metric-val" id="m-blocks">1</div>
+    <div class="metric-lbl">CHAIN BLOCKS</div>
+  </div>
+  <div class="metric m-purple">
+    <div class="metric-val" id="m-tamper">0</div>
+    <div class="metric-lbl">TAMPERING DETECTED</div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     REGISTER
+═══════════════════════════════════════════════════════════════ -->
+<div id="tab-register" class="tab-panel active">
+  <div class="cols">
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-icon">📥</div>
+        <div class="card-title">REGISTER IMAGE</div>
+      </div>
+      <div class="drop" id="reg-drop">
+        <input type="file" id="reg-file" accept="image/*" onchange="preview('reg')">
+        <div class="drop-icon">⬆</div>
+        <p>Drop image or click to browse</p>
+        <small>PNG · JPG · BMP · WEBP &nbsp;|&nbsp; max 16 MB</small>
+      </div>
+      <div class="preview" id="reg-preview">
+        <img id="reg-img" src="" alt="">
+        <div class="preview-name" id="reg-name"></div>
+      </div>
+      <button class="btn btn-primary" id="reg-btn" onclick="doRegister()" disabled>
+        <span class="spin" id="reg-spin"></span>
+        REGISTER &amp; SIGN
+      </button>
+      <div class="result" id="reg-result"></div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head">
+          <div class="card-icon">📋</div>
+          <div class="card-title">REGISTRATION PIPELINE</div>
+        </div>
+        <div class="pipeline">
+          <div class="phase-badge phase-reg">REGISTRATION PHASE</div>
+          <div class="step"><div class="step-num" id="rs1">01</div><div class="step-body"><div class="step-title">Input Image</div><div class="step-desc" id="rs1d">Original image received</div></div></div>
+          <div class="step"><div class="step-num" id="rs2">02</div><div class="step-body"><div class="step-title">LSB Watermark Embed (R+G+B)</div><div class="step-desc" id="rs2d">Unique secret across all 3 channels</div></div></div>
+          <div class="step"><div class="step-num" id="rs3">03</div><div class="step-body"><div class="step-title">SHA-256 Hash Generation</div><div class="step-desc" id="rs3d">256-bit fingerprint of watermarked image</div></div></div>
+          <div class="step"><div class="step-num" id="rs4">04</div><div class="step-body"><div class="step-title">AES-256-CBC Encryption</div><div class="step-desc" id="rs4d">Hash encrypted for DB confidentiality</div></div></div>
+          <div class="step"><div class="step-num" id="rs5">05</div><div class="step-body"><div class="step-title">RSA-2048 Signature (raw hash)</div><div class="step-desc" id="rs5d">Signs SHA-256 directly — standard PKI</div></div></div>
+          <div class="step"><div class="step-num" id="rs6">06</div><div class="step-body"><div class="step-title">Secure Storage + Blockchain</div><div class="step-desc" id="rs6d">DB + PoW block mined on chain</div></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-icon">🖼</div>
+          <div class="card-title">WATERMARKED OUTPUT</div>
+        </div>
+        <div class="wm-box">
+          <div class="wm-ph" id="wm-ph">🔏</div>
+          <img class="wm-img" id="wm-img" src="" alt="">
+        </div>
+        <div class="notice" id="wm-notice">
+          <strong>⚠ Important</strong> — always verify the <strong>watermarked copy</strong>, not the original.<br>
+          The hash is computed after watermark embedding. Submitting the original image will show TAMPERED.<br>
+          <a class="dl-btn" id="wm-dl" href="#" download="">⬇ Download Watermarked Copy</a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     VERIFY
+═══════════════════════════════════════════════════════════════ -->
+<div id="tab-verify" class="tab-panel">
+  <div class="cols">
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-icon">🔍</div>
+        <div class="card-title">VERIFY IMAGE</div>
+      </div>
+      <div class="drop" id="ver-drop">
+        <input type="file" id="ver-file" accept="image/*" onchange="preview('ver')">
+        <div class="drop-icon">🔍</div>
+        <p>Drop the watermarked copy to verify</p>
+        <small>Must match the registered filename</small>
+      </div>
+      <div class="preview" id="ver-preview">
+        <img id="ver-img" src="" alt="">
+        <div class="preview-name" id="ver-name"></div>
+      </div>
+      <button class="btn btn-primary" id="ver-btn" onclick="doVerify()" disabled>
+        <span class="spin" id="ver-spin"></span>
+        VERIFY INTEGRITY
+      </button>
+      <div class="result" id="ver-result"></div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head">
+          <div class="card-icon">📋</div>
+          <div class="card-title">VERIFICATION PIPELINE</div>
+        </div>
+        <div class="pipeline">
+          <div class="phase-badge phase-ver">VERIFICATION PHASE</div>
+          <div class="step"><div class="step-num" id="vs7">07</div><div class="step-body"><div class="step-title">Extract Watermark (R+G+B)</div><div class="step-desc" id="vs7d">Read secret from all 3 channel LSBs</div></div></div>
+          <div class="step"><div class="step-num" id="vs8">08</div><div class="step-body"><div class="step-title">Generate New SHA-256</div><div class="step-desc" id="vs8d">Fresh hash of submitted image</div></div></div>
+          <div class="step"><div class="step-num" id="vs9">09</div><div class="step-body"><div class="step-title">AES Decrypt + Blockchain Check</div><div class="step-desc" id="vs9d">DB decrypt + chain cross-validate</div></div></div>
+          <div class="step"><div class="step-num" id="vs10">10</div><div class="step-body"><div class="step-title">RSA Signature Verify</div><div class="step-desc" id="vs10d">Verify against raw SHA-256 (standard)</div></div></div>
+          <div class="step"><div class="step-num" id="vs11">11</div><div class="step-body"><div class="step-title">Compare Hash Values</div><div class="step-desc" id="vs11d">New hash vs stored hash</div></div></div>
+          <div class="step"><div class="step-num" id="vs12">12</div><div class="step-body"><div class="step-title">Result — Authentic / Tampered</div><div class="step-desc" id="vs12d">Final verdict</div></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-icon">🗺</div>
+          <div class="card-title">TAMPER LOCALIZATION</div>
+        </div>
+        <div class="diff-ph" id="diff-ph">🔎</div>
+        <div class="diff-wrap" id="diff-wrap">
+          <canvas id="diff-canvas"></canvas>
+          <div class="diff-lbl" id="diff-lbl"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     REGISTRY
+═══════════════════════════════════════════════════════════════ -->
+<div id="tab-registry" class="tab-panel">
+  <div class="card">
+    <div class="card-head">
+      <div class="card-icon">🗂</div>
+      <div class="card-title">IMAGE REGISTRY</div>
+      <div class="card-actions">
+        <button class="btn btn-ghost" onclick="loadRegistry()">↻ REFRESH</button>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>THUMB</th>
+            <th>FILENAME</th>
+            <th>WATERMARK</th>
+            <th>REGISTERED</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="reg-tbody">
+          <tr><td colspan="5" class="empty">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     BLOCKCHAIN
+═══════════════════════════════════════════════════════════════ -->
+<div id="tab-blockchain" class="tab-panel">
+  <div class="card">
+    <div class="card-head">
+      <div class="card-icon">⛓</div>
+      <div class="card-title">BLOCKCHAIN EXPLORER</div>
+      <div class="card-actions">
+        <button class="btn btn-ghost" onclick="loadChain()">↻ REFRESH</button>
+      </div>
+    </div>
+    <div class="bc-stats">
+      <div class="bc-stat"><div class="bc-stat-val" id="bc-len" style="color:var(--cyan)">—</div><div class="bc-stat-lbl">TOTAL BLOCKS</div></div>
+      <div class="bc-stat"><div class="bc-stat-val" id="bc-valid" style="color:var(--green)">—</div><div class="bc-stat-lbl">CHAIN VALID</div></div>
+      <div class="bc-stat"><div class="bc-stat-val" id="bc-diff" style="color:var(--purple)">3</div><div class="bc-stat-lbl">DIFFICULTY (PoW)</div></div>
+      <div class="bc-stat"><div class="bc-stat-val" id="bc-imgs" style="color:var(--amber)">—</div><div class="bc-stat-lbl">IMAGE RECORDS</div></div>
+    </div>
+    <div class="bc-chain" id="bc-chain">
+      <div class="empty">Loading chain…</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     ABOUT
+═══════════════════════════════════════════════════════════════ -->
+<div id="tab-about" class="tab-panel">
+  <div class="about-grid">
+    <div class="about-card">
+      <h3>SHA-256 HASHING · STEPS 3 &amp; 8</h3>
+      <p>hashlib.sha256() on raw bytes of the watermarked image. Any single pixel change causes a completely different 64-char hex fingerprint — the Avalanche Effect. One-way and collision-resistant.</p>
+    </div>
+    <div class="about-card">
+      <h3>AES-256-CBC ENCRYPTION · STEPS 4 &amp; 9</h3>
+      <p>SHA-256 hash encrypted with a 256-bit key + unique random IV per operation before DB storage. Provides confidentiality of stored hashes. Key stored in keys/aes.key.</p>
+    </div>
+    <div class="about-card">
+      <h3>RSA-2048 SIGNATURE · STEPS 5 &amp; 10</h3>
+      <p>Signs the raw SHA-256 hash directly (standard PKI practice). PKCS#1 v1.5 with SHA-256 digest. Private key signs at registration; public key verifies at verification. Provides authentication and non-repudiation.</p>
+    </div>
+    <div class="about-card">
+      <h3>LSB WATERMARK (R+G+B) · STEPS 2 &amp; 7</h3>
+      <p>Unique secret per image embedded in the LSB of all 3 colour channels — 3× capacity vs blue-only. Invisible to human eye. Extracted and verified during verification as ownership proof.</p>
+    </div>
+    <div class="about-card">
+      <h3>LOCAL BLOCKCHAIN · STEP 6 &amp; 9b</h3>
+      <p>Each registered image gets a mined block (PoW difficulty=3). Blocks store raw hash + RSA signature. Chain linkage + PoW validation makes casual tampering detectable. Cross-validated against DB during verification.</p>
+    </div>
+    <div class="about-card">
+      <h3>TAMPER LOCALIZATION · BONUS</h3>
+      <p>OpenCV pixel-diff between original watermarked image and submitted image. Threshold + dilation + contour detection highlights exact modified regions in red with bounding boxes.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="card-icon">🔧</div>
+      <div class="card-title">IMPROVEMENTS OVER BASELINE</div>
+    </div>
+    <div class="fixes-list">
+      <div class="fix-item"><div class="fix-num">1</div><div class="fix-body"><strong>RGB Watermark (was: blue-only)</strong><span>LSB spread across R+G+B channels → 3× capacity, resilient to single-channel edits</span></div></div>
+      <div class="fix-item"><div class="fix-num">2</div><div class="fix-body"><strong>Sign raw SHA-256 (was: sign AES output)</strong><span>Standard PKI practice — RSA directly signs the hash, not the encrypted form</span></div></div>
+      <div class="fix-item"><div class="fix-num">3</div><div class="fix-body"><strong>Blockchain cross-validation (was: DB only)</strong><span>Block on chain must match DB record — casual DB editing is detectable</span></div></div>
+      <div class="fix-item"><div class="fix-num">4</div><div class="fix-body"><strong>AES retained for DB confidentiality</strong><span>Kept per spec — encrypts hash in DB; documented as confidentiality layer, not integrity</span></div></div>
+      <div class="fix-item"><div class="fix-num">5</div><div class="fix-body"><strong>Watermark retained as ownership proof</strong><span>Hash computed after embed — watermark is identity layer; hash is integrity layer</span></div></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="card-head"><div class="card-icon">🏫</div><div class="card-title">PROJECT INFO</div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:12px">
+      <div><div style="color:var(--txt3);font-size:10px;font-family:var(--mono);margin-bottom:4px">INSTITUTE</div>VIT Pune — Dept. of Computer Engineering</div>
+      <div><div style="color:var(--txt3);font-size:10px;font-family:var(--mono);margin-bottom:4px">SUBJECT</div>CAIS — Cryptography &amp; Information Security</div>
+      <div><div style="color:var(--txt3);font-size:10px;font-family:var(--mono);margin-bottom:4px">CLASS</div>TY-CS-B · Group B10 · 2025-26</div>
+      <div><div style="color:var(--txt3);font-size:10px;font-family:var(--mono);margin-bottom:4px">GUIDE</div>Prof. Jyoti Yadav</div>
+      <div><div style="color:var(--txt3);font-size:10px;font-family:var(--mono);margin-bottom:4px">MEMBERS</div>Vidya Gandhale · Kartik Gambhire · Aryan Dongare · Aryan Dharmadhikari</div>
+      <div><div style="color:var(--txt3);font-size:10px;font-family:var(--mono);margin-bottom:4px">STACK</div>Python · Flask · OpenCV · PyCryptodome</div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<script>
+// ── State ─────────────────────────────────────────────────────
+let verifCount=0, tamperCount=0;
+const rFile={}, vFile={};
+
+// ── Tabs ──────────────────────────────────────────────────────
+const TABS=['register','verify','registry','blockchain','about'];
+function tab(name){
+  TABS.forEach(t=>{
+    document.getElementById('tab-'+t).classList.toggle('active',t===name);
+    document.querySelectorAll('.nav-btn')[TABS.indexOf(t)].classList.toggle('active',t===name);
+  });
+  if(name==='registry')loadRegistry();
+  if(name==='blockchain')loadChain();
+}
+
+// ── Drag-drop ─────────────────────────────────────────────────
+['reg','ver'].forEach(p=>{
+  const dz=document.getElementById(p+'-drop');
+  dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});
+  dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+  dz.addEventListener('drop',e=>{
+    e.preventDefault();dz.classList.remove('over');
+    const file=e.dataTransfer.files[0];if(!file)return;
+    const dt=new DataTransfer();dt.items.add(file);
+    document.getElementById(p+'-file').files=dt.files;
+    document.getElementById(p+'-file').dispatchEvent(new Event('change'));
+  });
+});
+
+function preview(p){
+  const f=document.getElementById(p+'-file').files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=e=>{
+    document.getElementById(p+'-img').src=e.target.result;
+    document.getElementById(p+'-name').textContent=f.name;
+    document.getElementById(p+'-preview').style.display='block';
+    document.getElementById(p+'-btn').disabled=false;
+    if(p==='reg')rFile.f=f; else vFile.f=f;
+  };
+  r.readAsDataURL(f);
+}
+
+// ── Animate pipeline steps ────────────────────────────────────
+function animateReg(data){
+  const s=data;
+  const steps=[
+    ['rs1','Input image saved',''],
+    ['rs2','Watermark embedded (R+G+B)',`Secret: ${s.watermark}`],
+    ['rs3','SHA-256 generated',s.raw_hash?s.raw_hash.slice(0,28)+'…':''],
+    ['rs4','AES-256 encrypted',s.enc_hash||''],
+    ['rs5','RSA-2048 signed (raw hash)',s.signature||''],
+    ['rs6','Stored + Block mined',s.blockchain?`Block #${s.blockchain.block_index} — proof=${s.blockchain.proof}`:''],
+  ];
+  steps.forEach(([id,title,desc],i)=>{
+    setTimeout(()=>{
+      const el=document.getElementById(id);
+      el.className='step-num ok';el.textContent='✓';
+      const d=document.getElementById(id+'d');
+      if(d&&desc)d.textContent=desc;
+    },i*350);
+  });
+}
+
+function resetVer(){
+  for(let i=7;i<=12;i++){
+    const el=document.getElementById('vs'+i);
+    el.className='step-num run';el.textContent='…';
+  }
+}
+
+function animateVer(data){
+  const s=data.steps||{};
+  const results={
+    vs7: s.watermark_ok,
+    vs8: true,
+    vs9: s.blockchain_ok,
+    vs10:s.signature_valid,
+    vs11:s.hash_match,
+    vs12:data.status==='authentic',
+  };
+  const descs={
+    vs7d:`Extracted: "${s.watermark_extracted}" → ${s.watermark_ok?'✓ MATCH':'✗ MISMATCH'}`,
+    vs8d:`Hash: ${s.new_hash?s.new_hash.slice(0,24)+'…':''}`,
+    vs9d:`AES decrypt ${s.blockchain_ok?'✓':'✗'} | Chain ${data.blockchain?.chain_valid?'✓ valid':'✗ broken'}`,
+    vs10d:s.signature_valid?'✓ RSA signature valid':'✗ Signature invalid',
+    vs11d:s.hash_match?'✓ Hashes match':'✗ Hash mismatch — tampered!',
+    vs12d:data.status==='authentic'?'✅ AUTHENTIC':'🚨 TAMPERED',
+  };
+  Object.entries(results).forEach(([id,ok],i)=>{
+    setTimeout(()=>{
+      const el=document.getElementById(id);
+      el.className='step-num '+(ok?'ok':'fail');
+      el.textContent=ok?'✓':'✗';
+      const d=document.getElementById(id+'d');
+      if(d&&descs[id+'d'])d.textContent=descs[id+'d'];
+    },i*300);
+  });
+}
+
+// ── Register ──────────────────────────────────────────────────
+async function doRegister(){
+  if(!rFile.f)return;
+  const btn=document.getElementById('reg-btn');
+  const spin=document.getElementById('reg-spin');
+  btn.disabled=true;spin.style.display='inline-block';
+  ['rs1','rs2','rs3','rs4','rs5','rs6'].forEach(id=>{
+    const el=document.getElementById(id);
+    el.className='step-num run';el.textContent='…';
+  });
+  const fd=new FormData();fd.append('image',rFile.f);
+  try{
+    const res=await fetch('/api/register',{method:'POST',body:fd});
+    const data=await res.json();
+    const box=document.getElementById('reg-result');
+    box.style.display='block';
+    if(data.success){
+      box.className='result registered';
+      box.innerHTML=`
+        <div class="result-status" style="color:var(--cyan)">✓ REGISTERED SUCCESSFULLY</div>
+        <div style="font-size:11px;color:var(--txt3);margin-bottom:4px">
+          ${data.filename} &nbsp;·&nbsp; ${new Date(data.registered).toLocaleString()}
+        </div>
+        <div class="mono-box">SHA-256: ${data.raw_hash}</div>
+        <div class="mono-box" style="color:var(--purple);margin-top:6px">AES ENC: ${data.enc_hash}</div>
+        <div class="mono-box" style="color:var(--amber);margin-top:6px">RSA SIG: ${data.signature}</div>
+        <div class="mono-box green" style="margin-top:6px">WATERMARK: "${data.watermark}"</div>
+        <div class="mono-box" style="color:var(--blue);margin-top:6px">BLOCK #${data.blockchain?.block_index} &nbsp;|&nbsp; proof=${data.blockchain?.proof} &nbsp;|&nbsp; chain_len=${data.blockchain?.chain_length}</div>`;
+      animateReg(data);
+      document.getElementById('wm-ph').style.display='none';
+      const wi=document.getElementById('wm-img');
+      wi.src=data.wm_url+'?t='+Date.now();wi.style.display='block';
+      const n=document.getElementById('wm-notice');
+      n.style.display='block';
+      const dl=document.getElementById('wm-dl');
+      dl.href=data.wm_url;dl.download='wm_'+data.filename;
+      refreshMetrics();
+    }else{
+      box.className='result tampered';
+      box.innerHTML=`<div class="result-status" style="color:var(--red)">✗ ERROR: ${data.error}</div>`;
+    }
+  }catch(e){console.error(e);}
+  btn.disabled=false;spin.style.display='none';
+}
+
+// ── Verify ────────────────────────────────────────────────────
+async function doVerify(){
+  if(!vFile.f)return;
+  const btn=document.getElementById('ver-btn');
+  const spin=document.getElementById('ver-spin');
+  btn.disabled=true;spin.style.display='inline-block';
+  verifCount++;document.getElementById('m-verif').textContent=verifCount;
+  resetVer();
+  document.getElementById('diff-wrap').style.display='none';
+  document.getElementById('diff-ph').style.display='grid';
+
+  const fd=new FormData();fd.append('image',vFile.f);
+  try{
+    const res=await fetch('/api/verify',{method:'POST',body:fd});
+    const data=await res.json();
+    const box=document.getElementById('ver-result');
+    box.style.display='block';
+
+    if(data.status==='authentic'){
+      box.className='result authentic';
+      box.innerHTML=`
+        <div class="result-status" style="color:var(--green)">✓ AUTHENTIC — ALL CHECKS PASSED</div>
+        <div style="font-size:11px;color:var(--txt3);margin-bottom:4px">Registered as: <strong>${data.original_filename||'—'}</strong> &nbsp;·&nbsp; ${new Date(data.registered).toLocaleString()}</div>
+        <div style="font-size:11px;color:var(--txt3);margin-bottom:6px">Found by: <strong>${data.lookup_method||'filename'}</strong></div>
+        <div class="mono-box green">Hash: ${data.steps?.new_hash}</div>
+        <div class="mono-box" style="color:var(--blue);margin-top:6px">Block #${data.blockchain?.block_index} on chain &nbsp;|&nbsp; chain_valid=${data.blockchain?.chain_valid}</div>`;
+      animateVer(data);
+    } else if(data.status==='tampered'){
+      tamperCount++;document.getElementById('m-tamper').textContent=tamperCount;
+      box.className='result tampered';
+      const fails=(data.failures||[]).map(f=>
+        `<div style="font-size:11px;color:var(--red);margin-top:4px;font-family:var(--mono)">✗ ${f.step}: ${f.detail}</div>`
+      ).join('');
+      box.innerHTML=`
+        <div class="result-status" style="color:var(--red)">🚨 TAMPERED DETECTED</div>
+        <div style="font-size:11px;color:var(--txt3);margin-bottom:4px">Registered as: <strong>${data.original_filename||'—'}</strong> &nbsp;·&nbsp; Found by: <strong>${data.lookup_method||'filename'}</strong></div>
+        ${fails}
+        <div class="mono-box red" style="margin-top:8px">Stored:  ${data.steps?.stored_hash||'N/A'}</div>
+        <div class="mono-box red" style="margin-top:6px">Current: ${data.steps?.new_hash}</div>`;
+      animateVer(data);
+      if(data.diff_url&&data.tampered_regions?.length>0)showDiff(data.diff_url,data.tampered_regions);
+    } else {
+      box.className='result unregistered';
+      box.innerHTML=`<div class="result-status" style="color:var(--amber)">⚠ NOT REGISTERED</div>
+        <div style="font-size:12px">${data.message}</div>`;
+    }
+  }catch(e){console.error(e);}
+  btn.disabled=false;spin.style.display='none';
+}
+
+function showDiff(url,regions){
+  document.getElementById('diff-ph').style.display='none';
+  const wrap=document.getElementById('diff-wrap');wrap.style.display='block';
+  const img=new Image();
+  img.onload=()=>{
+    const cv=document.getElementById('diff-canvas');
+    cv.width=img.width;cv.height=img.height;
+    const ctx=cv.getContext('2d');
+    ctx.drawImage(img,0,0);
+    regions.forEach(b=>{
+      ctx.fillStyle='rgba(244,63,94,0.18)';ctx.fillRect(b.x,b.y,b.w,b.h);
+      ctx.strokeStyle='#f43f5e';ctx.lineWidth=3;ctx.strokeRect(b.x,b.y,b.w,b.h);
+    });
+  };
+  img.src=url+'?t='+Date.now();
+  document.getElementById('diff-lbl').textContent=`⚠ ${regions.length} tampered region${regions.length>1?'s':''} detected`;
+}
+
+// ── Registry ──────────────────────────────────────────────────
+async function loadRegistry(){
+  const res=await fetch('/api/registry');
+  const data=await res.json();
+  document.getElementById('m-total').textContent=data.count||0;
+  const tbody=document.getElementById('reg-tbody');
+  if(!data.entries?.length){
+    tbody.innerHTML='<tr><td colspan="5" class="empty">NO IMAGES REGISTERED YET</td></tr>';return;
+  }
+  tbody.innerHTML=data.entries.map(e=>`
+    <tr>
+      <td>${e.wm_file?`<img class="th-thumb" src="/uploads/${e.wm_file}?t=${Date.now()}" alt="">`:'-'}</td>
+      <td style="font-weight:600">${e.filename}</td>
+      <td><span class="mono-sm">"${e.watermark}"</span></td>
+      <td style="color:var(--txt3);font-size:11px">${new Date(e.registered).toLocaleString()}</td>
+      <td><button class="del" onclick="deleteEntry('${e.filename}')">🗑</button></td>
+    </tr>`).join('');
+}
+
+async function deleteEntry(fn){
+  if(!confirm(`Remove "${fn}" from registry?`))return;
+  await fetch('/api/registry/'+encodeURIComponent(fn),{method:'DELETE'});
+  loadRegistry();
+}
+
+// ── Blockchain ────────────────────────────────────────────────
+async function loadChain(){
+  const res=await fetch('/api/blockchain');
+  const data=await res.json();
+  document.getElementById('bc-len').textContent=data.length;
+  document.getElementById('bc-valid').textContent=data.is_valid?'✓ YES':'✗ NO';
+  document.getElementById('bc-valid').style.color=data.is_valid?'var(--green)':'var(--red)';
+  document.getElementById('bc-diff').textContent=data.difficulty;
+  document.getElementById('bc-imgs').textContent=data.length-1;
+  document.getElementById('m-blocks').textContent=data.length;
+
+  const container=document.getElementById('bc-chain');
+  container.innerHTML=data.chain.slice().reverse().map(b=>{
+    const isG=b.index===0;
+    return `
+    <div class="block-card ${isG?'genesis':'data'}">
+      <div class="block-head">
+        <span class="block-badge ${isG?'g':'d'}">${isG?'⬡ GENESIS':'⬡ BLOCK #'+b.index}</span>
+        <span class="block-ts">${new Date(b.timestamp).toLocaleString()}</span>
+        ${!isG?`<span class="block-file">📁 ${b.filename}</span>`:''}
+      </div>
+      <div class="block-grid">
+        <div>
+          <div class="block-field-lbl">BLOCK HASH</div>
+          <div class="block-field-val hash-val">${b.hash}</div>
+        </div>
+        <div>
+          <div class="block-field-lbl">PREVIOUS HASH</div>
+          <div class="block-field-val prev-val">${b.previous_hash}</div>
+        </div>
+        ${!isG?`
+        <div>
+          <div class="block-field-lbl">SHA-256 (raw image hash)</div>
+          <div class="block-field-val enc-val">${b.sha256_hash?.slice(0,40)}…</div>
+        </div>
+        <div>
+          <div class="block-field-lbl">PROOF OF WORK</div>
+          <div class="block-field-val proof-val">nonce = ${b.proof}</div>
+        </div>`:''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Metrics refresh ───────────────────────────────────────────
+async function refreshMetrics(){
+  const [r,c]=await Promise.all([fetch('/api/registry'),fetch('/api/blockchain')]);
+  const [rd,cd]=await Promise.all([r.json(),c.json()]);
+  document.getElementById('m-total').textContent=rd.count||0;
+  document.getElementById('m-blocks').textContent=cd.length||1;
+}
+
+// ── Init ──────────────────────────────────────────────────────
+refreshMetrics();
+</script>
+</body>
+</html>

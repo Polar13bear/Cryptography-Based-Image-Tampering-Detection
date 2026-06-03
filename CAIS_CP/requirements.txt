@@ -1,0 +1,5 @@
+flask>=2.3
+pycryptodome>=3.18
+opencv-python-headless>=4.8
+pillow>=10.0
+werkzeug>=2.3
